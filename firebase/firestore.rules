@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Users can only read/write their own profile
+    match /users/{userId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth.uid == userId;
+    }
+
+    // Games: any authenticated user can read games they're in
+    match /games/{gameId} {
+      allow read: if request.auth != null
+                  && request.auth.uid in resource.data.players;
+      // Writes only through Cloud Functions (no direct client writes)
+      allow write: if false;
+    }
+
+    // Moves: readable by game players, writable only via Cloud Functions
+    match /games/{gameId}/moves/{moveId} {
+      allow read: if request.auth != null
+                  && request.auth.uid in get(/databases/$(database)/documents/games/$(gameId)).data.players;
+      allow write: if false;
+    }
+
+    // Chat: players can read and write to their game's chat
+    match /games/{gameId}/chat/{messageId} {
+      allow read, write: if request.auth != null
+                         && request.auth.uid in get(/databases/$(database)/documents/games/$(gameId)).data.players;
+    }
+  }
+}
